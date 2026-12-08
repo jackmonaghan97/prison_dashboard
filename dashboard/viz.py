@@ -110,10 +110,6 @@ CRIME_COLOR = dict(zip(CRIME_ORDER, SERIES[:4] + [MUTED]))
 ADMTYP_ORDER = ["Court admission", "New sentence violator", "Technical violator", "Other"]
 ADMTYP_COLOR = dict(zip(ADMTYP_ORDER, SERIES[:4]))
 
-EXPENSE_ORDER = ["Personnel", "Medical & Health", "Contractual & Services",
-                 "Supplies & Materials", "Utilities & Fuel", "Other"]
-EXPENSE_COLOR = dict(zip(EXPENSE_ORDER, SERIES[:6]))
-
 FLOW_COLOR = {"Admissions": SERIES[0], "Exits": SERIES[1], "Net change": SERIES[2]}
 
 FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -326,19 +322,22 @@ def download_csv(filename):
 
 
 def layer_table(piv: pd.DataFrame, fmt: str | dict = "{:,.0f}", index_name: str = "Period",
-                labels=None, summary: str = "Show the chart's values as a table", total: bool = True) -> ui.Tag:
+                labels=None, summary: str = "Show the chart's values as a table", total: bool = True,
+                titles=None) -> ui.Tag:
     """
     A chart's values as a table (rows = x positions or groups, one column per layer or
     measure, plus a total when `total`), inside a collapsed <details> under the chart, so
     every value can be read even where the bars are too thin to see or hover. `fmt` is one
-    format for every column or a dict of column -> format.
+    format for every column or a dict of column -> format. `labels` maps a column to its
+    header text and `titles` to a hover tooltip (a definition) for that header.
     """
     labels = labels or (lambda c: c)
+    titles = titles or (lambda c: None)
     cols = list(piv.columns)
     f = fmt if isinstance(fmt, dict) else dict.fromkeys(cols, fmt)
     cell = lambda v, spec: "–" if pd.isna(v) else spec.format(v)
     head = ui.tags.tr(ui.tags.th(index_name, scope="col"),
-                      *[ui.tags.th(labels(c), scope="col") for c in cols],
+                      *[ui.tags.th(labels(c), scope="col", title=titles(c)) for c in cols],
                       ui.tags.th("Total", scope="col") if total else None)
     rows = [ui.tags.tr(ui.tags.th(str(idx), scope="row"),
                        *[ui.tags.td(cell(row[c], f[c])) for c in cols],

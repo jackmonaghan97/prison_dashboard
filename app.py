@@ -9,7 +9,7 @@ from pathlib import Path
 from shiny import App, ui
 
 from dashboard import data, viz
-from dashboard.pages import expenses, flows, home, rates, recidivism
+from dashboard.pages import definitions, flows, home, rates
 
 data.warm_cache()
 
@@ -17,10 +17,9 @@ app_ui = ui.page_navbar(
     ui.nav_panel("Overview", home.page_ui(), value="home"),
     ui.nav_panel("Population & rates", rates.page_ui("rates"), value="rates"),
     ui.nav_panel("Admissions & exits", flows.page_ui("flows"), value="flows"),
-    ui.nav_panel("Recidivism", recidivism.page_ui("recidivism"), value="recidivism"),
-    ui.nav_panel("Expenses", expenses.page_ui("expenses"), value="expenses"),
+    ui.nav_panel("Definitions", definitions.page_ui(), value="definitions"),
     ui.nav_spacer(),
-    ui.nav_control(ui.a("Source: IDOC & IL Comptroller", class_="nav-link text-muted small",
+    ui.nav_control(ui.a("Source: IDOC & U.S. Census", class_="nav-link text-muted small",
                         href="https://idoc.illinois.gov/reportsandstatistics/prison-population-data-sets.html",
                         target="_blank")),
     title="Illinois Prisons",
@@ -36,8 +35,6 @@ def server(input, output, session):
     home.page_server(input, "nav")
     rates.page_server("rates")
     flows.page_server("flows")
-    recidivism.page_server("recidivism")
-    expenses.page_server("expenses")
 
 
 # plotly.min.js is served from the installed plotly package and the map's base-map topojson

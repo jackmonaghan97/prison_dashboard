@@ -2,15 +2,14 @@
 import pandas as pd
 from shiny import module, reactive, render, ui
 
-from .. import data, viz
+from .. import data, terms, viz
 from ..common import apply_demo, crime_filter, demo_filters, download_footer, note, reset_button, reset_demo
 
 # always by quarter: months are too granular
 GRAIN, PERIOD = "Q", "Quarter"
 # the COVID quarter: IDOC's population dropped by a quarter in April-June 2020
 COVID_Q = (pd.Timestamp("2020-04-01"), pd.Timestamp("2020-06-30"))
-MSR = "Mandatory supervised release (MSR)"
-EXPIRATION = "Expiration of Sentence"
+MSR, EXPIRATION, OTHER_EXIT = terms.MSR, terms.EXPIRATION, terms.OTHER_EXIT
 
 
 def _period(s: pd.Series, grain: str) -> pd.Series:
@@ -22,8 +21,8 @@ def _labels(index: pd.DatetimeIndex, grain: str) -> list[str]:
     return list(index.strftime({"M": "%b %Y", "Y": "%Y"}[grain]))
 
 def _reason_group(reason: pd.Series) -> pd.Series:
-    """Every 'MSR: ...' sub-reason is one category."""
-    return reason.where(~reason.str.startswith("MSR"), MSR)
+    """Every 'MSR: ...' sub-reason is one category; sentence expiration is another."""
+    return reason.where(~reason.str.startswith("MSR"), MSR).replace({"Expiration of Sentence": EXPIRATION})
 
 
 @module.ui
@@ -43,9 +42,9 @@ def page_ui():
             crime_filter(),
             *demo_filters(),
             note(f"Admissions data begin in {y0}; exits are shown for the same period. "
-                 "County = county of sentencing."
-                 'MSR abbreviates Mandatory Supervised Release. Parole in Illinois was discontinued in 1978 in place of'
-                 'MSR.'),
+                 "County = county of sentencing. "
+                 "MSR = mandatory supervised release, which replaced parole in Illinois in 1978. "
+                 "Hover over a bar for its definition; every term is on the Definitions page."),
             width=310,
         ),
         ui.layout_column_wrap(
@@ -56,7 +55,7 @@ def page_ui():
         ),
         ui.card(ui.card_header("Admissions, exits and net change"), viz.output_plot("flow_chart"),
                 ui.card_footer(note('The chart above shows the admission and exit flows from the DOC. '
-                                    'An orange bar shows the admissions, blue bar shows the exits, and '
+                                    'Blue bars show admissions, orange bars show exits, and '
                                     'the line shows the net change for the quarter.'
                     ))),
         ui.layout_columns(
@@ -65,18 +64,19 @@ def page_ui():
                     ui.output_ui("type_table"),
                     download_footer(
                         "type_csv", "the admissions by type table", note(
-                            'Above is a bar chart showing the amount of people admitted to the DOC for each quarter'
-                            'by their admission type.'))),
+                            'People admitted to IDOC each quarter, by how they were admitted. '
+                            'Hover over a bar for the definition of its admission type.'))),
             
             ui.card(ui.card_header("Exits by reason"), viz.output_plot("reason_chart"),
                     download_footer("reason_csv", "the exits by reason chart",note(
-                            'Above shows the amount of people released by the DOC by their release reason.'))),
+                            'People leaving IDOC by reason. Hover over a bar for the definition '
+                            'of its exit reason.'))),
             col_widths={"sm": 12, "xl": [7, 5]},
         ),
         ui.card(ui.card_header("Table view - by year"), ui.output_data_frame("table"),
                 download_footer("table_csv", "the yearly table",
-                                note("Above is a table that displays each year's percentage of admission and exits" \
-                                "by type."))),
+                                note("Each year's admissions and exits, with the share of each "
+                                     "admission type and exit reason."))),
     )
 
 
@@ -197,12 +197,13 @@ def page_server(input, output, session):
         piv = a.pivot_table(index="period", columns="admtyp", values="n", aggfunc="sum").fillna(0)
         piv = piv[[t for t in viz.ADMTYP_ORDER if t in piv.columns]]
         piv.index = _labels(piv.index, g)
-        return piv
+        return piv          # columns keep IDOC's codes; terms.ADMTYP_LABEL names them on screen
 
     @render.ui
     def type_table():
         piv = type_piv()
-        return None if piv.empty else viz.layer_table(piv, index_name=PERIOD)
+        return None if piv.empty else viz.layer_table(piv, index_name=PERIOD, labels=terms.ADMTYP_LABEL.get,
+                                                      titles=terms.ADMTYP_DEF.get)
 
     def _file(what: str) -> str:
         county = "Illinois" if input.county() == "All counties" else input.county()
@@ -210,7 +211,7 @@ def page_server(input, output, session):
 
     @viz.download_csv(lambda: _file(f"admissions_by_type_per_{PERIOD.lower()}"))
     def type_csv():
-        out = type_piv().copy()
+        out = type_piv().rename(columns=terms.ADMTYP_LABEL)
         out["Total"] = out.sum(axis=1)
         return out.rename_axis(PERIOD).reset_index()
 
@@ -224,17 +225,21 @@ def page_server(input, output, session):
         fig = viz.figure(400, barmode="stack", yaxis=dict(tickformat=",.0f"))
         for t in viz.ADMTYP_ORDER:
             if t in piv.columns:
-                fig.add_bar(name=t, x=labels, y=piv[t], marker=viz.bar_marker(viz.ADMTYP_COLOR[t]),
-                            hovertemplate=f"<b>{t}</b><br>%{{x}}: %{{y:,.0f}}<extra></extra>")
+                name = terms.ADMTYP_LABEL[t]
+                fig.add_bar(name=name, x=labels, y=piv[t], marker=viz.bar_marker(viz.ADMTYP_COLOR[t]),
+                            hovertemplate=f"<b>{name}</b><br>%{{x}}: %{{y:,.0f}}<br>"
+                                          f"<i>{terms.hover(terms.ADMTYP_DEF[t])}</i><extra></extra>")
         fig.update_layout(xaxis=dict(type="category", tickangle=-45 if len(piv) > 12 else 0))
         tot = piv.sum()
         return viz.describe(fig, f"Stacked bar chart of prison admissions by type per {PERIOD.lower()}, "
                                  f"{labels[0]} to {labels[-1]}. Totals over the period: "
-                                 f"{viz.alt_values((t, tot[t]) for t in viz.ADMTYP_ORDER if t in tot)}.")
+                                 f"{viz.alt_values((terms.ADMTYP_LABEL[t], tot[t]) for t in viz.ADMTYP_ORDER if t in tot)}.")
 
     @reactive.calc
     def reasons() -> pd.Series:
-        return ex().groupby("exit_reason")["n"].sum().sort_values(ascending=False)
+        e = ex()
+        return (e.groupby(e["exit_reason"].map(terms.exit_label))["n"].sum()
+                 .sort_values(ascending=False))
 
     @viz.download_csv(lambda: _file("exits_by_reason"))
     def reason_csv():
@@ -247,7 +252,7 @@ def page_server(input, output, session):
         if g.empty:
             return viz.empty_figure(height=400)
         if len(g) > 8:
-            g = pd.concat([g.iloc[:8], pd.Series({"Other": g.iloc[8:].sum()})])
+            g = pd.concat([g.iloc[:8], pd.Series({OTHER_EXIT: g.iloc[8:].sum()})])
         g = g.iloc[::-1]
         fig = viz.figure(400, margin=dict(l=8, r=70, t=8, b=8),
                          xaxis=dict(tickformat=",.0f", showgrid=True, gridcolor=viz.GRID),
@@ -255,7 +260,8 @@ def page_server(input, output, session):
         fig.add_bar(x=g.values, y=g.index, orientation="h", marker=dict(color=viz.FLOW_COLOR["Exits"]),
                     text=[f"{v:,.0f}" for v in g.values], textposition="outside",
                     textfont=dict(color=viz.INK_2, size=11),
-                    hovertemplate="<b>%{y}</b><br>%{x:,.0f} exits<extra></extra>")
+                    customdata=[terms.hover(terms.exit_def(r)) for r in g.index],
+                    hovertemplate="<b>%{y}</b><br>%{x:,.0f} exits<br><i>%{customdata}</i><extra></extra>")
         fig.update_layout(showlegend=False, xaxis_range=[0, g.max() * 1.25])
         return viz.describe(fig, f"Horizontal bar chart of prison exits by reason, {year_label()}: "
                                  f"{viz.alt_values(g.iloc[::-1].items())}.")
@@ -269,7 +275,7 @@ def page_server(input, output, session):
         adm_typ = a.pivot_table(index="year", columns="admtyp", values="n", aggfunc="sum").fillna(0)
         ex_tot = e.groupby("year")["n"].sum()
         e["group"] = _reason_group(e["exit_reason"])
-        e["group"] = e["group"].where(e["group"].isin([MSR, EXPIRATION]), "Other")
+        e["group"] = e["group"].where(e["group"].isin([MSR, EXPIRATION]), OTHER_EXIT)
         ex_typ = e.pivot_table(index="year", columns="group", values="n", aggfunc="sum").fillna(0)
 
         years = sorted(set(adm_tot.index) | set(ex_tot.index), reverse=True)
@@ -282,13 +288,13 @@ def page_server(input, output, session):
         return pd.DataFrame({
             "Year": years,
             "Admissions": adm_tot.values,
-            "Adm – Technical %": share(adm_typ, "Technical violator", adm_tot),
-            "Adm – New sentence %": share(adm_typ, "New sentence violator", adm_tot),
-            "Adm – Court %": share(adm_typ, "Court admission", adm_tot),
+            "Adm. from court %": share(adm_typ, "Court admission", adm_tot),
+            "Adm. from new sentence %": share(adm_typ, "New sentence violator", adm_tot),
+            "Adm. from technical violation %": share(adm_typ, "Technical violator", adm_tot),
             "Exits": ex_tot.values,
-            "Exit – MSR %": share(ex_typ, MSR, ex_tot),
-            "Exit – Exp. sentence %": share(ex_typ, EXPIRATION, ex_tot),
-            "Exit – Other %": share(ex_typ, "Other", ex_tot),
+            "Release to MSR %": share(ex_typ, MSR, ex_tot),
+            "Discharge at sentence expiration %": share(ex_typ, EXPIRATION, ex_tot),
+            "Other exits %": share(ex_typ, OTHER_EXIT, ex_tot),
         })
 
     @viz.download_csv(lambda: _file("admissions_and_exits_by_year"))

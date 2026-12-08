@@ -1,20 +1,20 @@
 # Illinois Prisons dashboard
 
 A Python Shiny dashboard over IDOC prison population, admission and exit data sets,
-the ACS census, and Illinois Comptroller expenditure data.
+and the ACS census.
 
 ```
-app.py                    Shiny entry point (navbar: overview + the four pages)
+app.py                    Shiny entry point (navbar: overview, the two dashboards, definitions)
 dashboard/
   data.py                 loads the CSVs once at startup (lru_cache)
   viz.py                  palette, fixed entity colors, plotly base layout, HTML renderer
   common.py               shared multi-select filters, reset button, filter helpers
+  terms.py                plain-language labels and definitions (chart hovers + Definitions page)
   pages/
     home.py               overview page - one tile per dashboard
     rates.py              (1) population by sentencing county, rates per 100k, disparity
     flows.py              (2) admissions, exits, net change, admission types, exit reasons
-    recidivism.py         (3) return-to-prison rates for release cohorts
-    expenses.py           (4) expenditures and expense per inmate, by fiscal year
+    definitions.py        glossary of every term, from terms.py
 www/                      served at /www
   styles.css              page styles (colors match the palette in viz.py)
   plots.js                re-fits charts when their card resizes or their tab opens
@@ -70,8 +70,7 @@ shiny run app.py --reload
 - The disparity chart has a table view (rates and ratios per year) as well as its CSV, and
   separates the Black : White and Hispanic : White lines by dash
   and marker shape as well as color, and names each line at its right-hand end.
-- The annual spending donut labels every slice with its category and share.
-- Every stacked chart (admissions by type, the two expense stacks, the population trend
+- Every stacked chart (admissions by type, the population trend
   area) has a "Show the chart's values as a table" disclosure under it (`viz.layer_table`)
   listing every layer per period, so thin layers can be read without hovering. The same
   disclosure (`total=False`) gives the bar charts and disparity chart a table view.
@@ -81,12 +80,11 @@ shiny run app.py --reload
 
 ## Definitions
 
+Terms shown on the dashboard are defined in `dashboard/terms.py` (the Definitions page).
+Notes on how the measures are computed:
+
 - **Filters** - the sex / race / age / offense dropdowns are multi-select; leaving one
   empty ("All") applies no filter. "Reset filters" restores every control on the page.
-- **Expense per inmate** - total expenditures in the fiscal year ÷ IDOC's
-  headcount on June 30, the last day of that fiscal year. The Comptroller's "Year" is the state
-  fiscal year (July-June, named for the year it ends in), so FY2026 = July 2025 - June
-  2026; a year with fewer than 12 reported months is marked partial.
 - **Incarceration rate** - people in custody on June 30 (the end of the state fiscal year
   and IDOC's reporting date, by sentencing county) per 100,000 ACS residents of the same
   sex, race and age group. ACS race groups include Hispanic residents; Hispanic is also its
@@ -99,13 +97,6 @@ shiny run app.py --reload
 - **Disparity** - Black rate ÷ White rate, and Hispanic rate ÷ White rate. The Hispanic
   rate uses Hispanic residents as its denominator; the White rate uses all White residents
   (ACS race groups include Hispanic residents).
-- **Average monthly spend** - each month of the fiscal year (July-June) averaged over the
-  complete fiscal years (12 months reported); partial years are left out.
-- **Recidivism** - a release is any exit to mandatory supervised release or at sentence
-  expiration from 2018 on (deaths, reversals, court orders excluded). A return is a later
-  admission of a selected type (court admission, new-sentence violator, technical
-  violator, other) within the chosen window (1, 2 or 3 years). Only release years that can
-  be fully observed for the window are shown; admissions data end Dec 2025.
 - **Admissions / exits** - deduplicated to one event per person per day (the FY2020
   exit file lists every exit twice). Exits before 2018 exist in the data but are not shown
   because admissions start in 2018. Every "MSR: ..." exit reason is combined into one

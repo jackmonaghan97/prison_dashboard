@@ -14,17 +14,11 @@ TILES = [
      "they are released.",
      ["Admissions vs. exits & net change", "Admissions by type", "Exits by reason", "Yearly table"],
      "IDOC admissions and exits data sets, 2018 onward"),
-    ("recidivism", "Recidivism",
-     "What share of people released from IDOC return within 1, 2 or 3 years, and how that "
-     "differs by return type, race, age and offense.",
-     ["Recidivism rate by release year and return type", "Cumulative return curves",
-      "Rates by race, age and offense class", "Cohort table"],
-     "IDOC exits linked to later admissions (releases from 2018)"),
-    ("expenses", "Expenses",
-     "What IDOC spends each fiscal year, where the money goes, and the cost per inmate.",
-     ["Expense per inmate by fiscal year", "Spend by category (selected year)",
-      "Average monthly spend & top line items", "Category × month table"],
-     "Illinois Comptroller expenditures by object code · IDOC June 30 headcounts"),
+    ("definitions", "Definitions",
+     "What each term means: admission types, exit reasons, mandatory supervised release, "
+     "rates and filters.",
+     ["Admission types", "Exit reasons", "Mandatory supervised release", "Measures", "Filters"],
+     "IDOC data set documentation"),
 ]
 
 
@@ -47,12 +41,12 @@ def page_ui():
     return ui.div(
         ui.div(
             ui.h1("Illinois Prisons", class_="home-heading"),
-            ui.p("Population, admissions and releases, recidivism and spending in the Illinois "
-                 "Department of Corrections. Pick a dashboard to start; every page has filters in "
-                 "the sidebar and a table view at the bottom.", class_="home-lead"),
+            ui.p("Population, admissions and releases in the Illinois Department of Corrections. "
+                 "Pick a dashboard to start; every dashboard has filters in the sidebar and a table "
+                 "view at the bottom, and the Definitions page explains every term.", class_="home-lead"),
             class_="home-intro",
         ),
-        ui.layout_column_wrap(*tiles, width=1 / 2, fill=False, heights_equal="all", class_="home-grid"),
+        ui.layout_column_wrap(*tiles, width=1 / 3, fill=False, heights_equal="all", class_="home-grid"),
         class_="home",
     )
 

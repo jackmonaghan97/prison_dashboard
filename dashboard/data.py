@@ -17,12 +17,6 @@ def fiscal_year(dt: pd.Series) -> pd.Series:
 
 
 @lru_cache
-def expenses() -> pd.DataFrame:
-    """Comptroller spend by object and month; `year` is the fiscal year, `dt` the calendar month."""
-    return pd.read_csv(DATA_DIR / "expenses.csv", parse_dates=["dt"])
-
-
-@lru_cache
 def population_snapshots() -> pd.DataFrame:
     df = pd.read_csv(DATA_DIR / "population_snapshots.csv", parse_dates=["record_dt"])
     df["year"] = df["record_dt"].dt.year
@@ -56,10 +50,6 @@ def exits() -> pd.DataFrame:
     return pd.read_csv(DATA_DIR / "exits.csv", parse_dates=["month"])
 
 @lru_cache
-def recidivism() -> pd.DataFrame:
-    return pd.read_csv(DATA_DIR / "recidivism.csv", parse_dates=["release_month"])
-
-@lru_cache
 def il_outline() -> tuple[list, list]:
     """The state line around the county map (lon / lat lists), for the choropleths."""
     from . import viz
@@ -81,6 +71,6 @@ def county_population() -> pd.DataFrame:
 
 def warm_cache() -> None:
     """Read every file once at startup so the first session doesn't pay for parsing."""
-    for loader in (expenses, population_snapshots, rates, admissions, exits,
-                   recidivism, il_counties, il_outline, county_population):
+    for loader in (population_snapshots, rates, admissions, exits,
+                   il_counties, il_outline, county_population):
         loader()
