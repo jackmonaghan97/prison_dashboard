@@ -14,6 +14,13 @@ from dashboard.pages import definitions, flows, home, rates
 data.warm_cache()
 
 WWW = Path(__file__).parent / "www"
+
+
+def asset(name: str) -> str:
+    """URL of a www/ file with its modification time attached, so browsers fetch a fresh copy
+    whenever the file changes instead of reusing an old cached one."""
+    return f"/www/{name}?v={int((WWW / name).stat().st_mtime)}"
+
 # ICJIA logo: drop the file in www/ under one of these names and it shows in the header
 LOGO = next((f for f in ("icjia-logo.svg", "icjia-logo.png") if (WWW / f).exists()), None)
 TITLE = ui.span(ui.img(src=f"/www/{LOGO}", alt="ICJIA", class_="brand-logo") if LOGO else None,
@@ -30,8 +37,8 @@ app_ui = ui.page_navbar(
     title=TITLE,
     id="nav",
     navbar_options=ui.navbar_options(bg=viz.NAVY, theme="dark", underline=False),
-    header=[ui.tags.script(src="/plotly/plotly.min.js"), ui.tags.link(rel="stylesheet", href="/www/styles.css"),
-            ui.tags.script(src="/www/plots.js"), ui.tags.script(src="/www/sortable.js")],
+    header=[ui.tags.script(src="/plotly/plotly.min.js"), ui.tags.link(rel="stylesheet", href=asset("styles.css")),
+            ui.tags.script(src=asset("plots.js")), ui.tags.script(src=asset("sortable.js"))],
     fillable=False,
 )
 

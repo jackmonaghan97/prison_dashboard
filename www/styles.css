@@ -124,6 +124,7 @@ body { background: #f9f9f7; }
 .sortable-table tr.selected td { background: #fff4c2; font-weight: 600; }
 .row-select { background: none; border: 0; padding: 0; color: #1565c0; text-align: left;
                text-decoration: underline dotted; font: inherit; cursor: pointer; }
-.row-select[aria-pressed="true"] { color: #0b0b0b; text-decoration: none; }
+/* selected counties keep the blue link color, with a check mark */
+.row-select[aria-pressed="true"] { color: #1565c0; }
 .row-select[aria-pressed="true"]::before { content: "\2713  "; color: #0a3a60; }
 .row-select:focus-visible { outline: 2px solid #0a3a60; outline-offset: 2px; }
