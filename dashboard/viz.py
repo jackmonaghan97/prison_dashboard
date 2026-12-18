@@ -47,6 +47,8 @@ MAP_OUTLINE = INK
 # MAP_SCALE one of the two is at least 3:1 - black on the five lightest stops (19.7, 13.9,
 # 8.9, 5.3, 3.1:1), yellow on the three darkest (4.5, 8.5, 11.7:1) - and yellow on black is 14:1
 MAP_HIGHLIGHT = "#ffd60a"
+# how strongly the counties that are not selected are veiled while a selection is active
+MAP_FADE = 0.7
 # plotly's geo maps load a base-map topojson; it is served from here instead of cdn.plot.ly
 TOPOJSON_DIR = Path(__file__).resolve().parent.parent / "data" / "topojson"
 # marker shapes cycle with the series colors so lines stay apart without color
@@ -60,9 +62,10 @@ RACE_COLOR = dict(zip(RACE_ORDER, SERIES))
 SEX_ORDER = ["Male", "Female"]
 SEX_COLOR = dict(zip(SEX_ORDER, SERIES))
 
-AGE_ORDER = ['>18', '18-19', '20-24', '25-29', '30-34', '35-44',
-             '45-54', '55-64', '65-74', '75<']
-AGE_LABEL = {'>18': 'Under 18', '75<': '75+'}
+# ten-year groups (data.AGE_GROUPS folds the source bands into these); the census bands
+# (30-34, 35-44, ...) don't split at decades, so 18-24 / 25-34 / ... is as close as they allow
+AGE_ORDER = ['Under 18', '18-24', '25-34', '35-44', '45-54', '55-64', '65+']
+AGE_LABEL = {}
 
 
 def rgba(hex_color: str, alpha: float) -> str:
@@ -194,12 +197,16 @@ def outer_boundary(geojson: dict) -> tuple[list, list]:
 
 
 def choropleth(geojson: dict, values, *, height: int = 480, tickformat: str = ",.0f",
-               hovertemplate: str, customdata=None, highlight: str | None = None,
+               hovertemplate: str, customdata=None, highlight=None,
                outline: tuple[list, list] | None = None) -> go.Figure:
     """
     Illinois county map on MAP_SCALE. `values` is a Series keyed by county; `outline`
-    (lon / lat lists from outer_boundary) is drawn as a black state line.
+    (lon / lat lists from outer_boundary) is drawn as a black state line. `highlight` is a
+    county name or a list of them: those are outlined and every other county is faded.
     """
+    if isinstance(highlight, str):
+        highlight = [highlight]
+    highlight = [c for c in (highlight or []) if c in values.index]
     n = len(MAP_SCALE) - 1
     lo, hi = values.min(), values.max()
     # each county's border follows its fill's place on the ramp (see map_border)
@@ -216,10 +223,17 @@ def choropleth(geojson: dict, values, *, height: int = 480, tickformat: str = ",
     if outline is not None:
         fig.add_scattergeo(lon=outline[0], lat=outline[1], mode="lines", line=dict(color=MAP_OUTLINE, width=1.5),
                            hoverinfo="skip", showlegend=False)
-    if highlight and highlight in values.index:
+    if highlight:
+        # fade the other counties under a veil of the map background (plotly has no
+        # per-county opacity for choropleths), so the selected ones stand out
+        rest = [c for c in values.index if c not in highlight]
+        veil = rgba(MAP_BG, MAP_FADE)
+        fig.add_choropleth(geojson=geojson, featureidkey="properties.name", locations=rest,
+                           z=[0] * len(rest), showscale=False, colorscale=[[0, veil], [1, veil]],
+                           marker=dict(line=dict(width=0)), hoverinfo="skip")
         for color, width in ((INK, 6), (MAP_HIGHLIGHT, 3.5)):
-            fig.add_choropleth(geojson=geojson, featureidkey="properties.name", locations=[highlight],
-                               z=[0], showscale=False, colorscale=[[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]],
+            fig.add_choropleth(geojson=geojson, featureidkey="properties.name", locations=highlight,
+                               z=[0] * len(highlight), showscale=False, colorscale=[[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]],
                                marker=dict(line=dict(color=color, width=width)), hoverinfo="skip")
     fig.update_layout(**base_layout(height, margin=dict(l=0, r=0, t=0, b=0),
                                     paper_bgcolor=MAP_BG, plot_bgcolor=MAP_BG))
@@ -352,23 +366,39 @@ def layer_table(piv: pd.DataFrame, fmt: str | dict = "{:,.0f}", index_name: str 
 
 
 def sortable_table(display: pd.DataFrame, sort_values: pd.DataFrame | None = None,
-                   pinned_rows: int = 0, height: str = "400px") -> ui.Tag:
+                   pinned_rows: int = 0, height: str = "400px", select_input: str | None = None,
+                   selected=(), skip_rows: int = 0) -> ui.Tag:
     """
     HTML table whose headers sort on click. `display` holds the formatted strings shown;
     `sort_values` (same shape) holds the raw numbers used for ordering, so "1,234" sorts
     numerically. The first `pinned_rows` rows stay on top (e.g. a statewide total).
+
+    With `select_input` (a namespaced Shiny input id), the first cell of each row after the
+    first `skip_rows` becomes a toggle button that sends that row's name to the input, so a
+    row can be picked with the keyboard. Rows named in `selected` are marked and kept on top.
     """
     sv = display if sort_values is None else sort_values
     head = ui.tags.tr(*[ui.tags.th(c, tabindex="0", title="Click to sort") for c in display.columns])
     rows = []
+    first = display.columns[0]
     for i, (_, row) in enumerate(display.iterrows()):
+        name = str(row[first])
+        selectable = select_input is not None and i >= skip_rows
+        is_sel = selectable and name in selected
         cells = []
         for c in display.columns:
             v = sv.iloc[i][c] if c in sv.columns else row[c]
             attrs = {} if isinstance(v, str) else {"data_v": "" if v != v else f"{float(v):.6f}"}
-            cells.append(ui.tags.td(str(row[c]), **attrs))
-        rows.append(ui.tags.tr(*cells, class_="pinned" if i < pinned_rows else None))
-    return ui.div(ui.tags.table(ui.tags.thead(head), ui.tags.tbody(*rows), class_="sortable-table"),
+            content = str(row[c])
+            if c == first and selectable:
+                content = ui.tags.button(content, type="button", class_="row-select", data_value=name,
+                                         aria_pressed="true" if is_sel else "false",
+                                         title="Remove from selection" if is_sel else "Add to selection")
+            cells.append(ui.tags.td(content, **attrs))
+        cls = " ".join(c for c in ("pinned" if i < pinned_rows else "", "selected keep-top" if is_sel else "") if c)
+        rows.append(ui.tags.tr(*cells, class_=cls or None))
+    return ui.div(ui.tags.table(ui.tags.thead(head), ui.tags.tbody(*rows), class_="sortable-table",
+                                data_select_input=select_input),
                   class_="sortable-wrap", style=f"max-height:{height}")
 
 

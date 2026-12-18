@@ -9,10 +9,10 @@ import textwrap
 # ---------------------------------------------------------------- admission types
 # keyed by IDOC's admtyp code (viz.ADMTYP_ORDER)
 ADMTYP_LABEL = {
-    "Court admission": "Adm. from court",
-    "New sentence violator": "Adm. from new sentence",
-    "Technical violator": "Adm. from technical violation",
-    "Other": "Adm. - other",
+    "Court admission": "Court admission",
+    "New sentence violator": "New sentence violation",
+    "Technical violator": "Technical violation",
+    "Other": "Other admission",
 }
 
 ADMTYP_DEF = {
@@ -81,7 +81,7 @@ EXIT_DEF = {
     "Release to MSR - Prisoner Review Board": _MSR_DEF + " The release was ordered by the "
                                               "Prisoner Review Board (PRB).",
     EXPIRATION: "Released at the end of the sentence with no supervision to follow.",
-    "Death in custody (certificate pending)": "Died while in IDOC custody; IDOC had not yet "
+    "Death in custody (certificate pending)": "Died while in IDOC custody. IDOC had not yet "
                                               "received the death certificate.",
     "Death in custody": "Died while in IDOC custody.",
     "Conviction reversed and remanded": "Released because an appeals court reversed the conviction "
@@ -114,13 +114,13 @@ def exit_def(label: str) -> str:
 # (section, [(term, definition)]) for the Definitions page
 GLOSSARY = [
     ("Admissions", [
-        ("Admission", "A person entering IDOC prison custody. Counted once per person per day; "
-                      "the IDOC admission data sets begin in 2018."),
+        ("Admission", "A person entering IDOC prison custody, counted once per person per day. "
+                      "The IDOC admission data sets begin in 2018."),
         *[(ADMTYP_LABEL[k], ADMTYP_DEF[k]) for k in ADMTYP_LABEL],
     ]),
     ("Exits", [
-        ("Exit", "A person leaving IDOC prison custody, by release, discharge or death. "
-                 "Counted once per person per day; shown from 2018, when admissions begin."),
+        ("Exit", "A person leaving IDOC prison custody by release, discharge or death, counted "
+                 "once per person per day. Exits are shown from 2018, when the admission data begin."),
         ("Mandatory supervised release (MSR)",
          "Community supervision that follows the prison part of a sentence, required by Illinois "
          "law. It replaced discretionary parole in 1978. A person on MSR who breaks a condition or "
@@ -137,27 +137,30 @@ GLOSSARY = [
     ("Measures", [
         ("Net change", "Admissions minus exits. A positive number means more people entered "
                        "prison than left, so the population grew."),
-        ("COVID quarter", "April-June 2020 (Q2 2020), when admissions fell sharply and the prison "
-                          "population dropped by about a quarter. The net-change tile shows how much "
+        ("COVID quarter", "April to June 2020 (Q2 2020), when admissions fell sharply and the prison "
+                          "population dropped by about a quarter. The Net Change box shows how much "
                           "of the selected period's change happened in that quarter."),
         ("People in custody", "The IDOC prison population on June 30, the end of the state fiscal "
                               "year and IDOC's reporting date."),
         ("Incarceration rate", "People in custody per 100,000 residents of the same sex, race and "
                                "age group, using U.S. Census American Community Survey (ACS) "
                                "population counts."),
-        ("Disparity", "The Black incarceration rate divided by the White rate (and the Hispanic rate "
-                      "divided by the White rate). 3.0 means three times the rate."),
+        ("Disparity", "The Black or Hispanic incarceration rate divided by the White rate. A "
+                      "disparity of 3.0 means three times the White rate."),
     ]),
     ("Filters", [
         ("Sentencing county", "The Illinois county whose court imposed the sentence, which is not "
                               "necessarily where the person lived or is held."),
-        ("Offense class", "The category of the person's holding offense: Person (violent offenses "
-                          "against people), Property, Drug, Public Order, or Unknown."),
+        ("Holding offense class", "The category of the offense that is keeping the person in prison: "
+                                  "Person (offenses against people), Property, Drug or Public Order. "
+                                  "On the Admissions & Exits dashboard, offenses IDOC did not classify "
+                                  "are shown as Unknown."),
         ("Race / ethnicity", "As recorded by IDOC. In the census denominators Hispanic is an ethnicity "
                              "that overlaps the race groups, so totals across races leave it out."),
-        ("Age group", "Age at the event: at admission, at exit, or on June 30 for the population."),
-        ("All (empty filter)", "Leaving a filter empty applies no filter. 'Reset filters' restores "
-                               "every control on the page."),
+        ("Age group", "Age in ten-year groups (Under 18, 18-24, 25-34 and so on), measured when the "
+                      "person's current time in IDOC custody began."),
+        ("All (empty filter)", "A filter left empty includes everyone. The Reset filters button "
+                               "returns every control on the page to its starting value."),
     ]),
 ]
 

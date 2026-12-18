@@ -41,42 +41,43 @@ def page_ui():
             ui.input_select("county", "Sentencing county", choices=counties, selected="All counties"),
             crime_filter(),
             *demo_filters(),
-            note(f"Admissions data begin in {y0}; exits are shown for the same period. "
-                 "County = county of sentencing. "
-                 "MSR = mandatory supervised release, which replaced parole in Illinois in 1978. "
-                 "Hover over a bar for its definition; every term is on the Definitions page."),
-            width=310,
+            note(f"The admission data begin in {y0}, and exits are shown for the same period.\n\n"
+                 "County is the county of sentencing.\n\n"
+                 "MSR is mandatory supervised release, which replaced parole in Illinois in 1978.\n\n"
+                 "Hover over a bar to see its definition. Every term is explained on the "
+                 "Definitions page."),
+            title="Filter the Data",
+            width=300,
         ),
         ui.layout_column_wrap(
-            ui.value_box("Admissions", ui.output_text("kpi_adm"), ui.output_text("kpi_range"), theme="primary"),
+            ui.value_box("Admissions", ui.output_text("kpi_adm"), ui.output_text("kpi_range")),
             ui.value_box("Exits", ui.output_text("kpi_ex"), ui.output_text("kpi_range2")),
-            ui.value_box("Net change", ui.output_text("kpi_net"), ui.output_text("kpi_net_sub")),
+            ui.value_box("Net Change", ui.output_text("kpi_net"), ui.output_text("kpi_net_sub")),
             fill=False,
         ),
-        ui.card(ui.card_header("Admissions, exits and net change"), viz.output_plot("flow_chart"),
-                ui.card_footer(note('The chart above shows the admission and exit flows from the DOC. '
-                                    'Blue bars show admissions, orange bars show exits, and '
-                                    'the line shows the net change for the quarter.'
-                    ))),
+        ui.card(ui.card_header("Admissions, Exits and Net Change"), viz.output_plot("flow_chart"),
+                ui.card_footer(note("The chart shows the people admitted to and leaving IDOC each "
+                                    "quarter. Blue bars are admissions, orange bars are exits and the "
+                                    "green line is the net change for the quarter."))),
         ui.layout_columns(
             
-            ui.card(ui.card_header("Admissions by type"), viz.output_plot("type_chart"),
+            ui.card(ui.card_header("Admissions by Type"), viz.output_plot("type_chart"),
                     ui.output_ui("type_table"),
                     download_footer(
                         "type_csv", "the admissions by type table", note(
-                            'People admitted to IDOC each quarter, by how they were admitted. '
-                            'Hover over a bar for the definition of its admission type.'))),
+                            "The chart shows the people admitted to IDOC each quarter by admission "
+                            "type. Hover over a bar to see the definition of its type."))),
             
-            ui.card(ui.card_header("Exits by reason"), viz.output_plot("reason_chart"),
-                    download_footer("reason_csv", "the exits by reason chart",note(
-                            'People leaving IDOC by reason. Hover over a bar for the definition '
-                            'of its exit reason.'))),
+            ui.card(ui.card_header("Exits by Reason"), viz.output_plot("reason_chart"),
+                    download_footer("reason_csv", "the exits by reason chart", note(
+                            "The chart shows the people leaving IDOC by exit reason. Hover over a "
+                            "bar to see the definition of its reason."))),
             col_widths={"sm": 12, "xl": [7, 5]},
         ),
-        ui.card(ui.card_header("Table view - by year"), ui.output_data_frame("table"),
+        ui.card(ui.card_header("Table View by Year"), ui.output_data_frame("table"),
                 download_footer("table_csv", "the yearly table",
-                                note("Each year's admissions and exits, with the share of each "
-                                     "admission type and exit reason."))),
+                                note("The table shows each year's admissions and exits, with the "
+                                     "share of each admission type and exit reason."))),
     )
 
 
@@ -143,8 +144,9 @@ def page_server(input, output, session):
                  - e.loc[e["month"].between(*COVID_Q), "n"].sum())
         lo, hi = input.years()
         if not (lo <= 2020 <= hi) or not net:
-            return "admissions − exits"
-        return f"admissions − exits · {covid / net:.0%} of it ({covid:+,.0f}) in Q2 2020, the COVID quarter"
+            return "admissions minus exits"
+        return (f"admissions minus exits; {covid / net:.0%} of the change ({covid:+,.0f}) came in "
+                "Q2 2020, the COVID quarter")
 
     @reactive.calc
     def year_label() -> str:
@@ -288,9 +290,9 @@ def page_server(input, output, session):
         return pd.DataFrame({
             "Year": years,
             "Admissions": adm_tot.values,
-            "Adm. from court %": share(adm_typ, "Court admission", adm_tot),
-            "Adm. from new sentence %": share(adm_typ, "New sentence violator", adm_tot),
-            "Adm. from technical violation %": share(adm_typ, "Technical violator", adm_tot),
+            "Court admission %": share(adm_typ, "Court admission", adm_tot),
+            "New sentence violation %": share(adm_typ, "New sentence violator", adm_tot),
+            "Technical violation %": share(adm_typ, "Technical violator", adm_tot),
             "Exits": ex_tot.values,
             "Release to MSR %": share(ex_typ, MSR, ex_tot),
             "Discharge at sentence expiration %": share(ex_typ, EXPIRATION, ex_tot),

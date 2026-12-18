@@ -26,7 +26,7 @@ def demo_filters(sexes=viz.SEX_ORDER, races=viz.RACE_ORDER, ages=viz.AGE_ORDER):
 
 
 def crime_filter(classes=viz.CRIME_ORDER):
-    return multi_select("crime", "Offense class", list(classes))
+    return multi_select("crime", "Holding offense class", list(classes))
 
 
 def reset_button():

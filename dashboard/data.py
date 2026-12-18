@@ -25,6 +25,10 @@ def population_snapshots() -> pd.DataFrame:
 
 CRIME_COLS = ["Person", "Property", "Public Order", "Drug"]
 
+# source age bands (data/build_data.py) -> the ten-year groups the dashboard shows (viz.AGE_ORDER)
+AGE_GROUPS = {'>18': 'Under 18', '18-19': '18-24', '20-24': '18-24', '25-29': '25-34', '30-34': '25-34',
+              '35-44': '35-44', '45-54': '45-54', '55-64': '55-64', '65-74': '65+', '75<': '65+'}
+
 @lru_cache
 def rates() -> pd.DataFrame:
     """
@@ -32,7 +36,10 @@ def rates() -> pd.DataFrame:
     prison counts (see build_rates in data/build_data.py). `residents` is `gen_population`
     with the Hispanic overlay zeroed, so a total across races counts each person once.
     """
-    return pd.read_csv(DATA_DIR / "rates.csv")
+    df = pd.read_csv(DATA_DIR / "rates.csv")
+    df["age"] = df["age"].map(AGE_GROUPS)
+    keys = ["year", "census_year", "county", "age", "sex", "race"]
+    return df.groupby(keys, as_index=False).sum(numeric_only=True)
 
 
 def census_years() -> tuple[int, int]:
@@ -43,11 +50,15 @@ def census_years() -> tuple[int, int]:
 
 @lru_cache
 def admissions() -> pd.DataFrame:
-    return pd.read_csv(DATA_DIR / "admissions.csv", parse_dates=["month"])
+    df = pd.read_csv(DATA_DIR / "admissions.csv", parse_dates=["month"])
+    df["age_group"] = df["age_group"].map(AGE_GROUPS)
+    return df
 
 @lru_cache
 def exits() -> pd.DataFrame:
-    return pd.read_csv(DATA_DIR / "exits.csv", parse_dates=["month"])
+    df = pd.read_csv(DATA_DIR / "exits.csv", parse_dates=["month"])
+    df["age_group"] = df["age_group"].map(AGE_GROUPS)
+    return df
 
 @lru_cache
 def il_outline() -> tuple[list, list]:

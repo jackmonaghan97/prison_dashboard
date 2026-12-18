@@ -1,17 +1,17 @@
-"""Page 1 - prison population by sentencing county, incarceration rates per 100k and disparities."""
+"""Page 1 - prison population by sentencing county, incarceration rates per 100K and disparities."""
 import pandas as pd
 from shiny import module, reactive, render, ui
 
 from .. import data, viz
-from ..common import demo_filters, download_footer, isin_or_all, note, reset_button, reset_demo
+from ..common import demo_filters, download_footer, isin_or_all, multi_select, note, reset_button, reset_demo
 
 PER = 100_000
-OFFENSE_CHOICES = {"total": "All offenses", "Person": "Person", "Property": "Property",
+OFFENSE_CHOICES = {"total": "All offense classes", "Person": "Person", "Property": "Property",
                    "Drug": "Drug", "Public Order": "Public Order"}
 # disparity lines: group compared with the White rate -> (line dash, marker shape)
 DISPARITY = {"Black": ("solid", "circle"), "Hispanic": ("dash", "square")}
-BREAKDOWNS = {"race": "Race / ethnicity", "sex": "Sex", "age": "Age group", "offense": "Offense class"}
-METRICS = {"rate": "Rate per 100k", "count": "People in custody"}
+BREAKDOWNS = {"race": "Race / ethnicity", "sex": "Sex", "age": "Age group", "offense": "Holding offense class"}
+METRICS = {"rate": "Rate per 100K", "count": "People in custody"}
 
 
 def _residents(df: pd.DataFrame) -> float:
@@ -36,115 +36,129 @@ def _rate_by(df: pd.DataFrame, by, col: str) -> pd.DataFrame:
     g["rate"] = g[col] / g["gen_population"] * PER
     return g.drop(columns="residents").rename(columns={col: "incarcerated"})
 
-@module.ui
-def page_ui():
-    
-    r = data.rates()
-    years = sorted(int(y) for y in r["year"].unique())
-    counties = ["All counties"] + sorted(r["county"].unique())
-    census_last = data.census_years()[1]
-    return ui.layout_sidebar(
-        
-        ui.sidebar(
-            
-            reset_button(),
-            ui.input_slider("year", "Select year (view is for June 30th)", min=years[0], max=years[-1],
-                            value=years[-1], step=1, sep=""),
-            ui.input_select("county", "Sentencing county", choices=counties, selected="All counties"),
-            ui.input_select("offense", "Offense class", choices=OFFENSE_CHOICES, selected="total"),
-            *demo_filters(),
-            ui.hr(),
-            ui.input_radio_buttons("metric", "Bar charts show", choices=METRICS, selected="rate", inline=True),
-            ui.input_radio_buttons("breakdown", "Population trend by", choices=BREAKDOWNS, selected="race"),
-            
-            note(
-                '''Population is defined as the people in IDOC custody on June 30, the end of the DOC fiscal year by county of sentencing. 
-                
-                Rate is defined as that population per 100,000 residents of the same sex, race and age group as measured by the US cesnsus ACS datasets.
-                
-                Disparities are the Black or Hispanic rate divided by the White rate.'''),
-            
-            width=300,
-        ),
-        ui.layout_column_wrap(
-            ui.value_box("People in custody", ui.output_text("kpi_pop"), ui.output_text("kpi_pop_sub"),
-                         theme="primary"),
-            ui.value_box("Incarceration rate", ui.output_text("kpi_rate"), "per 100,000 residents"),
-            ui.value_box(ui.output_text("kpi_change_title"), ui.output_text("kpi_change"),
-                         ui.output_text("kpi_change_sub")),
-            fill=False,
-        ),
-        ui.layout_columns(
-            ui.card(ui.card_header(ui.output_text("map_title")), viz.output_plot("map_chart"),
-                    ui.card_footer(note(
-                        'Above is a heat map of Illinois showing the rate per 100K residents for each county. White displays '
-                        'low incarceration rate and dark blue is high. If a county is selected to the left, the county will '
-                        'be outlines in yellow. A table view of the map is shown to the right.'
-                    ))),
+VIEWS = ("full", "county", "trends")
 
-            ui.card(ui.card_header(ui.output_text("table_title")), ui.output_ui("table"),
-                    download_footer("table_csv", "the county table",
-                                    note(
-                                    'The table above shows the number of poeople in custody'
-                                    'by the DOC, number of residents in that county, and the rate  of' 
-                                    'incarceration per 100,000 residents.'))),
-            col_widths={"sm": 12, "xl": [5, 7]},
-        ),
+
+def _sidebar(view: str, years: list[int], counties: list[str]):
+    """Sidebar: a title, then every filter in one always-visible list."""
+    chart_opts = [] if view == "county" else [
+        ui.hr(),
+        ui.input_radio_buttons("metric", "Bar charts show", choices=METRICS, selected="rate", inline=True),
+        ui.input_radio_buttons("breakdown", "Population trend by", choices=BREAKDOWNS, selected="race"),
+    ]
+    return ui.sidebar(
+        reset_button(),
+        ui.input_slider("year", "Year (counts are for June 30)", min=years[0], max=years[-1],
+                        value=years[-1], step=1, sep=""),
+        multi_select("county", "Sentencing county", counties, placeholder="All counties"),
+        note("Choose one county, or several to compare them. You can also select counties with "
+             "the buttons in the county table."),
+        ui.input_select("offense", "Holding offense class", choices=OFFENSE_CHOICES, selected="total"),
+        *demo_filters(),
+        *chart_opts,
+        ui.hr(),
+        note("Population is the number of people in IDOC custody on June 30, the end of the state "
+             "fiscal year, by county of sentencing.\n\n"
+             "Rate is that population per 100,000 residents of the same sex, race and age group, as "
+             "measured by the U.S. Census American Community Survey (ACS).\n\n"
+             "Disparity is the Black or Hispanic rate divided by the White rate."),
+        title="Filter the Data",
+        width=300,
+    )
+
+
+def _kpis():
+    return ui.layout_column_wrap(
+        ui.value_box("People in Custody", ui.output_text("kpi_pop"), ui.output_text("kpi_pop_sub")),
+        ui.value_box("Incarceration Rate", ui.output_text("kpi_rate"), "per 100,000 residents"),
+        ui.value_box(ui.output_text("kpi_change_title"), ui.output_text("kpi_change"),
+                     ui.output_text("kpi_change_sub")),
+        fill=False,
+    )
+
+
+def _county_cards():
+    return ui.layout_columns(
+        ui.card(ui.card_header(ui.output_text("map_title")), viz.output_plot("map_chart"),
+                ui.card_footer(note(
+                    "The map shades each Illinois county by its incarceration rate per 100,000 residents: "
+                    "white is the lowest rate and dark blue the highest. Selected counties are outlined in "
+                    "yellow and the other counties are faded. The same values are in the table."))),
+        ui.card(ui.card_header(ui.output_text("table_title")), ui.output_ui("table"),
+                download_footer("table_csv", "the county table", note(
+                    "The table shows the number of people in IDOC custody, the number of residents and the "
+                    "incarceration rate per 100,000 residents for each county. Select a county name to add "
+                    "it to or remove it from the selection; selected counties are listed first."))),
+        col_widths={"sm": 12, "xl": [5, 7]},
+    )
+
+
+def _trend_cards():
+    return [
         ui.layout_columns(
             ui.card(ui.card_header(ui.output_text("sex_title")), viz.output_plot("sex_chart"),
-                    ui.output_ui("sex_table"), ui.card_footer( 
-                        note(
-                        'Above displays the numer of people incarcerated by the DOC as their reported sexes by sex.')) 
-                    ),
+                    ui.output_ui("sex_table"), ui.card_footer(note(
+                        "The chart shows people in IDOC custody by sex."))),
             ui.card(ui.card_header(ui.output_text("race_title")), viz.output_plot("race_chart"),
-                    ui.output_ui("race_table"),  ui.card_footer(
-                        note(
-                        'Above displays the numer of people incarcerated by the DOC as '
-                        'their reported race. The DOC does not report race of those identified as '
-                        'Hispanic.')) 
-                    ),
+                    ui.output_ui("race_table"), ui.card_footer(note(
+                        "The chart shows people in IDOC custody by race and ethnicity."))),
             ui.card(ui.card_header(ui.output_text("age_title")), viz.output_plot("age_chart"),
-                    ui.output_ui("age_table"), ui.card_footer(
-                        note('' \
-                        'Above displays the numer of people incarcerated by the DOC as their age '
-                        'at the time of incarceration.'))
-                    ),
-            col_widths={"sm": 12, "xl": [3, 4, 5]}
+                    ui.output_ui("age_table"), ui.card_footer(note(
+                        "The chart shows people in IDOC custody by their age when their current time "
+                        "in custody began."))),
+            ui.card(ui.card_header(ui.output_text("offense_title")), viz.output_plot("offense_chart"),
+                    ui.output_ui("offense_table"), ui.card_footer(note(
+                        "The chart shows people in IDOC custody by holding offense class, the class of "
+                        "the offense keeping them in prison. It always shows every class."))),
+            col_widths={"sm": 12, "lg": 6, "xxl": [2, 4, 3, 3]},
         ),
-
         ui.layout_columns(
-            ui.card(ui.card_header("Black and hispanic disparity ratios over time"),
+            ui.card(ui.card_header("Black and Hispanic Disparity Ratios Over Time"),
                     viz.output_plot("ratio_chart"), ui.output_ui("ratio_table"),
-                    download_footer("ratio_csv", "the disparity ratio chart",
-                                    note(
-                                        'The line plot above shows the racial disparity for Black '
-                                        'and Hispanic people over time.'))
-                    ),
-
+                    download_footer("ratio_csv", "the disparity ratio chart", note(
+                        "The line chart shows the Black and Hispanic incarceration rates as multiples of "
+                        "the White rate over time."))),
             ui.card(ui.card_header(ui.output_text("trend_title")), viz.output_plot("trend_chart"),
                     ui.output_ui("trend_table"),
-                    download_footer("trend_csv", "the population trend table",
-                                    note(
-                                        'The stacked area plot above shows the distribution of people '
-                                        'incarcerated over time. There are multiple breakdowns to be seleceted '
-                                        'in the sidebar to the left.'))
-                    ),
-                                    
+                    download_footer("trend_csv", "the population trend table", note(
+                        "The stacked area chart shows people in custody over time. Choose the breakdown "
+                        "in the sidebar."))),
             col_widths={"sm": 12, "xl": [4, 8]},
         ),
-    )
+    ]
+
+
+@module.ui
+def page_ui(view: str = "full"):
+    """
+    view: "full" (everything on one page), "county" (map, table and county selection) or
+    "trends" (bar, disparity and trend charts). All three share one server (page_server).
+    """
+    assert view in VIEWS, view
+    r = data.rates()
+    years = sorted(int(y) for y in r["year"].unique())
+    counties = sorted(r["county"].unique())
+    body = [_kpis()]
+    if view in ("full", "county"):
+        body.append(_county_cards())
+    if view in ("full", "trends"):
+        body.extend(_trend_cards())
+    # fillable=False: cards keep their own height instead of stretching to fill the window
+    return ui.layout_sidebar(_sidebar(view, years, counties), *body, fillable=False)
+
 
 @module.server
 def page_server(input, output, session):
     
     years = sorted(int(y) for y in data.rates()["year"].unique())
+    county_names = set(data.rates()["county"].unique())
 
     @reactive.effect
     @reactive.event(input.reset)
     def _reset():
         
         ui.update_slider("year", value=years[-1])
-        ui.update_select("county", selected="All counties")
+        ui.update_selectize("county", selected=[])
         ui.update_select("offense", selected="total")
         reset_demo(has_crime=False)
         ui.update_radio_buttons("breakdown", selected="race")
@@ -155,11 +169,18 @@ def page_server(input, output, session):
         return input.offense()
 
     def _county(df: pd.DataFrame) -> pd.DataFrame:
+        # selected counties (none selected = all of Illinois)
+        return df.loc[isin_or_all(df["county"], input.county())]
 
-        # select counties
-        if input.county() == "All counties":
-            return df
-        return df.loc[df["county"] == input.county()]
+    @reactive.effect
+    @reactive.event(input.table_click)
+    def _table_click():
+        """A county button in the table adds that county to the selection or takes it out."""
+        name = input.table_click()
+        if name not in county_names:
+            return
+        cur = list(input.county() or [])
+        ui.update_selectize("county", selected=[c for c in cur if c != name] if name in cur else cur + [name])
 
     @reactive.calc
     def demo_all() -> pd.DataFrame:
@@ -175,7 +196,7 @@ def page_server(input, output, session):
     @reactive.calc
     def base() -> pd.DataFrame:
         
-        # select age and sex only for dispairties
+        # select age and sex only for disparities
         df = data.rates()
         return _county(
             df.loc[isin_or_all(df["sex"], input.sex()) &
@@ -184,7 +205,7 @@ def page_server(input, output, session):
     @reactive.calc
     def year_df() -> pd.DataFrame:
 
-        # select year for dispairities
+        # select year for disparities
         b = base()
         return b.loc[b["year"] == input.year()]
 
@@ -215,7 +236,7 @@ def page_server(input, output, session):
         piv = g.pivot(index="year", columns="race", values="rate").reindex(columns=[*DISPARITY, "White"])
         out = pd.DataFrame(index=piv.index)
         for grp in piv.columns:
-            out[f"{grp} rate per 100k"] = piv[grp]
+            out[f"{grp} rate per 100K"] = piv[grp]
         for grp in DISPARITY:
             out[f"{grp} : White"] = piv[grp] / piv["White"]
         return out
@@ -227,15 +248,21 @@ def page_server(input, output, session):
         return trend().groupby("year")[col()].sum().reindex(years).fillna(0)
 
     def _where() -> str:
-        
-        # county location str
-        return "Illinois" if input.county() == "All counties" else f"{input.county()} County"
+        # the selection in words: Illinois, one county, a few named, or a count
+        sel = list(input.county() or [])
+        if not sel:
+            return "Illinois"
+        if len(sel) == 1:
+            return f"{sel[0]} County"
+        if len(sel) <= 3:
+            return f"{', '.join(sel[:-1])} and {sel[-1]} counties"
+        return f"{len(sel)} selected counties"
 
     # ---- KPIs
     @render.text
     def kpi_pop():
         
-        # dt formating
+        # formatted count
         return viz.fmt_int(selected()[col()].sum())
 
     @render.text
@@ -253,7 +280,7 @@ def page_server(input, output, session):
     def kpi_change_title():
         
         # py change
-        return f"Change vs {input.year() - 1}"
+        return f"Change vs. {input.year() - 1}"
 
     @render.text
     def kpi_change():
@@ -281,36 +308,36 @@ def page_server(input, output, session):
     def map_title():
 
         #geomap title
-        return f"Incarceration rate by sentencing county, June 30, {input.year()}"
+        return f"Incarceration Rate by Sentencing County, June 30, {input.year()}"
 
     @render.text
     def trend_title():
 
         # stacked chart title
-        return f"People in custody by {BREAKDOWNS[input.breakdown()].lower()}, {_where()}"
+        return f"People in Custody by {BREAKDOWNS[input.breakdown()].title()}, {_where()}"
 
     def _bar_title(what):
 
         # bar title
-        return f"{METRICS[input.metric()]} by {what}, {input.year()}"
+        return f"{METRICS[input.metric()].title().replace('Per', 'per')} by {what}, {input.year()}"
 
     @render.text
     def sex_title():
-        return _bar_title("sex")
+        return _bar_title("Sex")
 
     @render.text
     def race_title():
-        return _bar_title("race")
+        return _bar_title("Race / Ethnicity")
 
     @render.text
     def age_title():
-        return _bar_title("age")
+        return _bar_title("Age Group")
 
     @render.text
     def table_title():
         
         # table title
-        return f"Table view - by sentencing county, June 30, {input.year()}, {OFFENSE_CHOICES[col()].lower()}"
+        return f"Table View by Sentencing County, June 30, {input.year()}, {OFFENSE_CHOICES[col()].title()}"
 
     # ---- charts
 
@@ -321,11 +348,11 @@ def page_server(input, output, session):
         g = g.loc[g["gen_population"] > 0].set_index("county")
         if g.empty: return viz.empty_figure(height=480)
         
-        highlight = None if input.county() == "All counties" else input.county()
+        highlight = list(input.county() or [])
         fig = viz.choropleth(
             data.il_counties(), g["rate"], height=480,
             customdata=g[["incarcerated", "gen_population"]].values,
-            hovertemplate="<b>%{location}</b><br>%{z:,.0f} per 100k<br>"
+            hovertemplate="<b>%{location}</b><br>%{z:,.0f} per 100K<br>"
                           "%{customdata[0]:,.0f} in custody / %{customdata[1]:,.0f} residents<extra></extra>",
             highlight=highlight, outline=data.il_outline(),
         )
@@ -334,7 +361,8 @@ def page_server(input, output, session):
                                  f"{input.year()}, {OFFENSE_CHOICES[col()].lower()}: {len(g)} counties from "
                                  f"{g['rate'].min():,.0f} to {g['rate'].max():,.0f}; highest {viz.alt_values(top.items())}."
                                  " Colors run from white (lowest) to dark blue (highest) on a grey background."
-                                 + (f" {highlight} County is outlined in yellow." if highlight else ""))
+                                 + (f" Outlined in yellow: {', '.join(highlight)}; other counties are faded."
+                                    if highlight else ""))
 
     @reactive.calc
     def trend_piv() -> tuple[pd.DataFrame, dict, object]:
@@ -397,7 +425,7 @@ def page_server(input, output, session):
         if g.empty or not g["incarcerated"].sum():
             return None
         t = pd.DataFrame({"In custody": g["incarcerated"].values, "Residents": g["gen_population"].values,
-                          "Rate per 100k": g["rate"].values},
+                          "Rate per 100K": g["rate"].values},
                          index=[labels(v) for v in g[by]] if labels else g[by].values)
         return viz.layer_table(t, index_name=name, total=False)
 
@@ -414,7 +442,7 @@ def page_server(input, output, session):
                     marker=dict(color=[colors[v] for v in g[by]]),
                     text=[f"{v:,.0f}" for v in y], textposition="outside", textfont=dict(color=viz.INK_2),
                     customdata=g[["incarcerated", "gen_population", "rate"]].values,
-                    hovertemplate="<b>%{x}</b><br>%{customdata[2]:,.0f} per 100k<br>"
+                    hovertemplate="<b>%{x}</b><br>%{customdata[2]:,.0f} per 100K<br>"
                                   "%{customdata[0]:,.0f} in custody / %{customdata[1]:,.0f} residents"
                                   "<extra></extra>")
         fig.update_layout(showlegend=False, yaxis_range=[0, y.max() * 1.18])
@@ -446,6 +474,48 @@ def page_server(input, output, session):
     @render.ui
     def age_table():
         return _bar_table("age", viz.AGE_ORDER, labels=viz.age_label, name="Age group")
+
+    # ---- holding offense class (every class, whatever the offense filter says)
+    @render.text
+    def offense_title():
+        return _bar_title("Holding Offense Class")
+
+    @reactive.calc
+    def offense_data() -> pd.DataFrame:
+        d = selected()
+        pop = _residents(d)
+        classes = [c for c in viz.CRIME_ORDER if c in data.CRIME_COLS]
+        n = d[classes].sum()
+        return pd.DataFrame({"incarcerated": n.values, "gen_population": pop,
+                             "rate": n.values / pop * PER if pop else float("nan")}, index=classes)
+
+    @viz.render_plot
+    def offense_chart():
+        g = offense_data()
+        if not g["incarcerated"].sum():
+            return viz.empty_figure(height=300)
+        rate = input.metric() == "rate"
+        y = g["rate"] if rate else g["incarcerated"]
+        fig = viz.figure(300, yaxis=dict(tickformat=",.0f"))
+        fig.add_bar(x=list(g.index), y=y, marker=dict(color=[viz.CRIME_COLOR[c] for c in g.index]),
+                    text=[f"{v:,.0f}" for v in y], textposition="outside", textfont=dict(color=viz.INK_2),
+                    customdata=g[["incarcerated", "gen_population", "rate"]].values,
+                    hovertemplate="<b>%{x}</b><br>%{customdata[2]:,.0f} per 100K<br>"
+                                  "%{customdata[0]:,.0f} in custody / %{customdata[1]:,.0f} residents"
+                                  "<extra></extra>")
+        fig.update_layout(showlegend=False, yaxis_range=[0, y.max() * 1.18])
+        what = "incarceration rate per 100,000 residents" if rate else "people in custody"
+        return viz.describe(fig, f"Bar chart of {what} by holding offense class, {_where()}, {input.year()}: "
+                                 f"{viz.alt_values(zip(g.index, y))}.")
+
+    @render.ui
+    def offense_table():
+        g = offense_data()
+        if not g["incarcerated"].sum():
+            return None
+        t = pd.DataFrame({"In custody": g["incarcerated"], "Residents": g["gen_population"],
+                          "Rate per 100K": g["rate"]})
+        return viz.layer_table(t, index_name="Holding offense class", total=False)
 
     @viz.render_plot
     def ratio_chart():
@@ -514,14 +584,14 @@ def page_server(input, output, session):
         out = county_table()
         return pd.DataFrame({"County": out.index.astype(str), "Fiscal year": input.year(),
                              "Offense class": OFFENSE_CHOICES[col()], "Residents": out["gen_population"].values,
-                             "In custody": out["incarcerated"].values, "Rate per 100k": out["rate"].values})
+                             "In custody": out["incarcerated"].values, "Rate per 100K": out["rate"].values})
 
     @render.ui
     def table():
         out = county_table()
 
         cols = {"County": (None, None), "Residents": ("gen_population", "{:,.0f}"),
-                "In custody": ("incarcerated", "{:,.0f}"), "Rate per 100k": ("rate", "{:,.0f}")}
+                "In custody": ("incarcerated", "{:,.0f}"), "Rate per 100K": ("rate", "{:,.0f}")}
         raw = pd.DataFrame({"County": out.index.astype(str)})
         shown = raw.copy()
         for name, (src, fmt) in cols.items():
@@ -529,4 +599,9 @@ def page_server(input, output, session):
                 continue
             raw[name] = out[src].values
             shown[name] = out[src].map(lambda v: "–" if pd.isna(v) else fmt.format(v)).values
-        return viz.sortable_table(shown, raw, pinned_rows=1, height="400px")
+        # selected counties go first, under the statewide row
+        sel = list(input.county() or [])
+        order = [0] + sorted(range(1, len(raw)), key=lambda i: raw["County"].iat[i] not in sel)
+        shown, raw = shown.iloc[order].reset_index(drop=True), raw.iloc[order].reset_index(drop=True)
+        return viz.sortable_table(shown, raw, pinned_rows=1, height="460px",
+                                  select_input=session.ns("table_click"), selected=sel, skip_rows=1)

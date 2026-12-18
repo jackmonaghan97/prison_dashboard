@@ -8,7 +8,9 @@ document.addEventListener("click", function (e) {
   const asc = th.dataset.dir !== "asc";
   table.querySelectorAll("th").forEach(h => { h.dataset.dir = ""; h.classList.remove("asc", "desc"); });
   th.dataset.dir = asc ? "asc" : "desc"; th.classList.add(asc ? "asc" : "desc");
-  const rows = Array.from(tbody.rows), pinned = rows.filter(r => r.classList.contains("pinned"));
+  // .pinned rows (statewide total) and .keep-top rows (selected counties) stay on top
+  const rows = Array.from(tbody.rows),
+        pinned = rows.filter(r => r.classList.contains("pinned") || r.classList.contains("keep-top"));
   const key = r => { const c = r.cells[idx]; return "v" in c.dataset ? (c.dataset.v === "" ? null : +c.dataset.v) : c.textContent; };
   const sorted = rows.filter(r => !pinned.includes(r)).sort((a, b) => {
     const x = key(a), y = key(b);
@@ -17,4 +19,12 @@ document.addEventListener("click", function (e) {
     return asc ? d : -d;
   });
   pinned.concat(sorted).forEach(r => tbody.appendChild(r));
+});
+
+// Selectable rows (see viz.sortable_table's select_input): the first cell is a button that
+// sends its row's name to the table's Shiny input. Keyboard users tab to the button.
+document.addEventListener("click", function (e) {
+  const btn = e.target.closest(".sortable-table[data-select-input] button.row-select");
+  if (!btn || !window.Shiny) return;
+  Shiny.setInputValue(btn.closest("table").dataset.selectInput, btn.dataset.value, { priority: "event" });
 });

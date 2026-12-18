@@ -34,6 +34,9 @@ body { background: #f9f9f7; }
 .sidebar .selectize-input, .sidebar .form-select { border-color: #c3c2b7; }
 .form-check-input:checked { background-color: #1565c0; border-color: #1565c0; }
 .irs--shiny .irs-bar { background: #1565c0; border-color: #1565c0; }
+/* single-value sliders (year): no blue fill beside the handle, which read as a second,
+   draggable end - only the bubble marks the chosen year */
+.irs--shiny .irs-bar--single { background: transparent; border-color: transparent; }
 .irs--shiny .irs-from, .irs--shiny .irs-to, .irs--shiny .irs-single { background: #0a3a60; }
 .irs--shiny .irs-handle { border-color: #1565c0; }
 .btn-outline-secondary { color: #0a3a60; border-color: #466c8c; }
@@ -58,9 +61,6 @@ body { background: #f9f9f7; }
 .tile-body { padding: 1.4rem 1.5rem 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; height: 100%; }
 .tile-title { font-size: 1.5rem; font-weight: 700; margin: 0; color: #0a3a60; }
 .tile-blurb { margin: 0; color: #52514e; }
-.tile-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.tile-chip { font-size: 0.78rem; padding: 0.18rem 0.6rem; border-radius: 999px;
-              background: #e9e9e6; border: 1px solid #d5d5d0; color: #52514e; }
 .tile-source { margin: 0; font-size: 0.8rem; color: #898781; }
 .tile-cta { margin-top: auto; font-weight: 600; color: #1565c0; }
 
@@ -108,3 +108,22 @@ body { background: #f9f9f7; }
 .glossary dd { margin: 0; color: #52514e; }
 @media (max-width: 640px) { .glossary { grid-template-columns: 1fr; } .glossary dd { margin-bottom: 0.5rem; } }
 .layer-table th[title] { text-decoration: underline dotted; cursor: help; }
+
+/* header: optional ICJIA logo before the title (app.py LOGO) */
+.navbar .brand { display: inline-flex; align-items: center; gap: 0.6rem; }
+.navbar .brand-logo { height: 32px; width: auto; }
+
+/* sidebar title */
+.bslib-sidebar-layout > .sidebar .sidebar-title { font-weight: 700; color: #0a3a60; font-size: 1.1rem; }
+
+/* overview tile thumbnails */
+.tile-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top left;
+               border-radius: 0.4rem; border: 1px solid #e1e0d9; }
+
+/* county table: selectable county names (viz.sortable_table select_input) */
+.sortable-table tr.selected td { background: #fff4c2; font-weight: 600; }
+.row-select { background: none; border: 0; padding: 0; color: #1565c0; text-align: left;
+               text-decoration: underline dotted; font: inherit; cursor: pointer; }
+.row-select[aria-pressed="true"] { color: #0b0b0b; text-decoration: none; }
+.row-select[aria-pressed="true"]::before { content: "\2713  "; color: #0a3a60; }
+.row-select:focus-visible { outline: 2px solid #0a3a60; outline-offset: 2px; }
